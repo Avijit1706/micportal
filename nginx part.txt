@@ -1,0 +1,85 @@
+# ManageIQ Portal Deployment with Nginx (RHEL 9)
+
+This guide explains how to deploy the **ManageIQ Portal** (HTML/JS frontend) on a **RHEL 9 server running Nginx**.  
+It also covers setting up a **reverse proxy** so the portal can talk to ManageIQ APIs without hitting browser CORS restrictions.
+
+---
+
+## 📦 Prerequisites
+- RHEL 9 server
+- Nginx installed (`dnf install nginx -y`)
+- ManageIQ appliance accessible at `http://10.10.75.20`
+- Portal files (`index.html`, `README.md`, etc.)
+
+---
+
+## 🚀 Steps to Deploy
+
+### 1. Install and Start Nginx
+```bash
+sudo dnf install nginx -y
+sudo systemctl enable nginx
+sudo systemctl start nginx
+
+###2. Place Portal Files
+sudo mkdir -p /var/www/manageiq-portal
+sudo cp index.html /var/www/manageiq-portal/
+sudo cp README.md /var/www/manageiq-portal/
+
+###3. Configure Nginx
+Create a new config file:
+sudo nano /etc/nginx/conf.d/manageiq-portal.conf
+
+Add the following:
+
+server {
+    listen 80;
+    server_name your-server-ip;
+
+    root /var/www/manageiq-portal;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Reverse proxy for ManageIQ API
+    location /api/ {
+        proxy_pass http://10.10.75.20/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Allow CORS
+        add_header 'Access-Control-Allow-Origin' '*' always;
+        add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, OPTIONS' always;
+        add_header 'Access-Control-Allow-Headers' 'Authorization, Content-Type, X-Auth-Token' always;
+
+        if ($request_method = OPTIONS) {
+            return 204;
+        }
+    }
+}
+
+
+
+Save and exit.
+
+
+###4 Reload NGINX
+
+sudo nginx -t   # test config
+sudo systemctl reload nginx
+
+
+###5 Frontend Code Change
+
+// Before
+fetch("http://10.10.75.20/api/auth", ...)
+
+// After
+fetch("/api/auth", ...)
+
+do for others
